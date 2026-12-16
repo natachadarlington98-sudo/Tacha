@@ -1,0 +1,379 @@
+================================================================================
+SIERRAWASTE LOGIC SYSTEM (SWLS)
+Pseudocode
+PROG101 – Principles of Programming Logic and Design
+Limkokwing University of Creative Technology – Sierra Leone
+================================================================================
+
+// This pseudocode uses standard structured programming conventions.
+// Keywords are written in UPPERCASE for clarity.
+// Indentation shows control structure nesting.
+// No real programming language syntax is used – pure logic design.
+
+================================================================================
+MAIN PROGRAM
+================================================================================
+
+BEGIN SierraWaste_Logic_System
+
+    DECLARE CONSTANTS
+        MAX_SEVERITY ← 5
+        MIN_SEVERITY ← 1
+        MIN_DESC_LENGTH ← 10
+        VALID_WASTE_TYPES ← {"Organic", "Plastic", "Mixed", "Hazardous", "BlockedDrain"}
+        VALID_STATUSES ← {"Pending", "Assigned", "In-Progress", "Completed", "Cancelled", "Issue"}
+
+    DECLARE VARIABLES
+        location          : STRING
+        waste_type        : STRING
+        severity          : INTEGER
+        description       : STRING
+        user_contact      : STRING
+        report_id         : STRING
+        priority_level    : STRING
+        escalate          : BOOLEAN
+        zone              : STRING
+        assigned_team     : STRING
+        status            : STRING
+        is_valid          : BOOLEAN
+        continue_reporting: BOOLEAN
+        choice            : INTEGER
+
+    DISPLAY "Welcome to SierraWaste Logic System"
+    DISPLAY "Helping Sierra Leone communities report and resolve waste problems"
+    DISPLAY "Supporting cleaner streets, reduced flooding and better public health"
+
+    continue_reporting ← TRUE
+
+    WHILE continue_reporting = TRUE DO
+
+        DISPLAY "1. Submit New Waste Report"
+        DISPLAY "2. Check Existing Report Status"
+        DISPLAY "3. Exit System"
+        INPUT choice
+
+        IF choice = 1 THEN
+            // ---------- REPORT SUBMISSION PATH ----------
+            CALL Module_ReportSubmission(location, waste_type, severity, description, user_contact)
+
+            is_valid ← FALSE
+            WHILE is_valid = FALSE DO
+                is_valid ← Module_ValidateReport(location, waste_type, severity, description)
+                IF is_valid = FALSE THEN
+                    DISPLAY "Please correct the errors above and re-enter the report."
+                    CALL Module_ReportSubmission(location, waste_type, severity, description, user_contact)
+                ENDIF
+            ENDWHILE
+
+            // Generate unique report identifier
+            report_id ← GenerateReportID()   // e.g. SWLS-YYYY-NNNN
+
+            priority_level ← Function_CalculatePriority(waste_type, severity, location)
+
+            IF priority_level = "HIGH" OR priority_level = "CRITICAL" THEN
+                escalate ← TRUE
+            ELSE
+                escalate ← FALSE
+            ENDIF
+
+            zone ← DetermineZone(location)
+            assigned_team ← Module_AssignTeam(zone, priority_level, escalate)
+
+            status ← "Assigned"
+            CALL Module_Notify(assigned_team, user_contact, report_id, priority_level)
+
+            DISPLAY "Report " + report_id + " has been assigned to " + assigned_team
+            DISPLAY "Priority: " + priority_level
+
+            // Status tracking loop (Repetition Structure)
+            WHILE status ≠ "Completed" AND status ≠ "Cancelled" DO
+                DISPLAY "Current status of " + report_id + ": " + status
+                DISPLAY "Waiting for team update..."
+                // In a real system this would be event-driven or polled
+                INPUT new_status FROM team_interface   // simulated
+                IF new_status IN VALID_STATUSES THEN
+                    status ← new_status
+                    CALL Module_UpdateStatus(report_id, status)
+                ENDIF
+            ENDWHILE
+
+            CALL Module_GenerateConfirmation(report_id, status, assigned_team)
+
+        ELSE IF choice = 2 THEN
+            INPUT report_id
+            CALL Module_DisplayStatus(report_id)
+
+        ELSE IF choice = 3 THEN
+            continue_reporting ← FALSE
+
+        ELSE
+            DISPLAY "Invalid choice. Please select 1, 2 or 3."
+        ENDIF
+
+    ENDWHILE
+
+    CALL Module_GenerateDailySummary()   // optional authority report
+    DISPLAY "Thank you for helping keep Sierra Leone clean."
+    DISPLAY "Every report contributes to SDG 11 (Sustainable Cities) and healthier communities."
+
+END SierraWaste_Logic_System
+
+
+================================================================================
+MODULE: Report Submission
+================================================================================
+
+MODULE Module_ReportSubmission (OUT location, OUT waste_type, OUT severity,
+                                 OUT description, OUT user_contact)
+
+    DISPLAY "=== New Waste Report Form ==="
+    DISPLAY "Enter Location (community, street or landmark):"
+    INPUT location
+
+    DISPLAY "Select Waste Type:"
+    DISPLAY "  1. Organic   2. Plastic   3. Mixed"
+    DISPLAY "  4. Hazardous 5. BlockedDrain"
+    INPUT waste_type          // mapped from number or entered as text
+
+    DISPLAY "Enter Severity (1=Low visual only … 5=Immediate health or flood risk):"
+    INPUT severity
+
+    DISPLAY "Describe the problem (be specific):"
+    INPUT description
+
+    DISPLAY "Optional – Phone or name for feedback (press Enter to skip):"
+    INPUT user_contact
+
+END MODULE
+
+
+================================================================================
+MODULE: Validation (Decision Structures + Boolean Logic)
+================================================================================
+
+MODULE Module_ValidateReport (IN location, IN waste_type, IN severity, IN description)
+                               RETURNS BOOLEAN
+
+    // Check 1 – Location present
+    IF location = "" OR location = NULL THEN
+        DISPLAY "ERROR: Location is required."
+        RETURN FALSE
+    ENDIF
+
+    // Check 2 – Valid waste type (membership test)
+    IF waste_type NOT IN VALID_WASTE_TYPES THEN
+        DISPLAY "ERROR: Invalid waste type. Allowed: Organic, Plastic, Mixed, Hazardous, BlockedDrain."
+        RETURN FALSE
+    ENDIF
+
+    // Check 3 – Severity range (compound Boolean condition)
+    IF NOT (severity ≥ MIN_SEVERITY AND severity ≤ MAX_SEVERITY) THEN
+        DISPLAY "ERROR: Severity must be an integer between 1 and 5."
+        RETURN FALSE
+    ENDIF
+
+    // Check 4 – Description quality
+    IF LENGTH(description) ≤ MIN_DESC_LENGTH THEN
+        DISPLAY "ERROR: Please provide a clearer description (more than 10 characters)."
+        RETURN FALSE
+    ENDIF
+
+    // All checks passed
+    DISPLAY "Validation successful."
+    RETURN TRUE
+
+END MODULE
+
+
+================================================================================
+FUNCTION: Calculate Priority
+================================================================================
+
+FUNCTION Function_CalculatePriority (IN waste_type, IN severity, IN location)
+                                      RETURNS STRING
+
+    DECLARE base : INTEGER
+    base ← severity
+
+    // Decision structure – type weighting
+    IF waste_type = "Hazardous" OR waste_type = "BlockedDrain" THEN
+        base ← base + 2
+    ENDIF
+
+    // Location risk boost (pattern: drains & waterways cause flooding)
+    IF "drain" IN location OR "gutter" IN location OR "waterway" IN location
+       OR "beach" IN location OR "river" IN location THEN
+        base ← base + 1
+    ENDIF
+
+    // Final priority mapping
+    IF base ≥ 6 THEN
+        RETURN "CRITICAL"
+    ELSE IF base ≥ 4 THEN
+        RETURN "HIGH"
+    ELSE IF base ≥ 2 THEN
+        RETURN "MEDIUM"
+    ELSE
+        RETURN "LOW"
+    ENDIF
+
+END FUNCTION
+
+
+================================================================================
+MODULE: Assign Team
+================================================================================
+
+MODULE Module_AssignTeam (IN zone, IN priority_level, IN escalate)
+                          RETURNS STRING
+
+    DECLARE team_list : LIST
+    DECLARE selected_team : STRING
+
+    team_list ← LookupTeamsByZone(zone)
+
+    IF escalate = TRUE OR priority_level = "CRITICAL" THEN
+        selected_team ← SelectRapidResponseTeam(team_list)
+    ELSE
+        selected_team ← SelectNextAvailableTeam(team_list)
+    ENDIF
+
+    // Record assignment (abstracted storage)
+    SaveAssignment(report_id, selected_team, priority_level)
+
+    RETURN selected_team
+
+END MODULE
+
+
+================================================================================
+MODULE: Notify Stakeholders
+================================================================================
+
+MODULE Module_Notify (IN team, IN user_contact, IN report_id, IN priority)
+
+    DECLARE message : STRING
+
+    message ← "New SWLS Report " + report_id + " | Priority: " + priority +
+              " | Location summary available in system."
+
+    // Notify collection team
+    SendToTeamChannel(team, message)
+
+    // Notify citizen if contact provided
+    IF user_contact ≠ "" AND user_contact ≠ NULL THEN
+        SendSMS_or_Display(user_contact,
+            "Thank you. Your report " + report_id + " has been received and assigned. " +
+            "You are helping keep our community clean.")
+    ENDIF
+
+    LogNotificationEvent(report_id, team, CURRENT_TIMESTAMP)
+
+END MODULE
+
+
+================================================================================
+MODULE: Update Status
+================================================================================
+
+MODULE Module_UpdateStatus (IN report_id, IN new_status)
+
+    IF new_status NOT IN VALID_STATUSES THEN
+        DISPLAY "Invalid status value ignored."
+        RETURN
+    ENDIF
+
+    UpdateReportRecord(report_id, "status", new_status)
+
+    IF new_status = "Completed" THEN
+        UpdateReportRecord(report_id, "completed_at", CURRENT_TIMESTAMP)
+        DISPLAY "Report " + report_id + " marked as Completed. Great work!"
+    ENDIF
+
+END MODULE
+
+
+================================================================================
+MODULE: Generate Confirmation Output
+================================================================================
+
+MODULE Module_GenerateConfirmation (IN report_id, IN final_status, IN team)
+
+    DISPLAY "============================================"
+    DISPLAY "       SIERRAWASTE CONFIRMATION SLIP"
+    DISPLAY "============================================"
+    DISPLAY "Report ID     : " + report_id
+    DISPLAY "Final Status  : " + final_status
+    DISPLAY "Handled by    : " + team
+    DISPLAY "--------------------------------------------"
+    DISPLAY "Thank you for reporting. Your action supports:"
+    DISPLAY "  • Cleaner streets and drains"
+    DISPLAY "  • Reduced flooding risk in the rainy season"
+    DISPLAY "  • Better public health for families"
+    DISPLAY "  • Progress toward SDG 11 & SDG 3"
+    DISPLAY "============================================"
+    DISPLAY "Tip: Separate organic waste from plastics when possible."
+    DISPLAY "     This helps recycling efforts in Freetown and beyond."
+
+END MODULE
+
+
+================================================================================
+MODULE: Daily Summary (for Authorities)
+================================================================================
+
+MODULE Module_GenerateDailySummary
+
+    DECLARE total, completed, pending, critical_count : INTEGER
+
+    total ← CountReportsToday()
+    completed ← CountByStatus("Completed")
+    pending ← CountByStatus("Assigned") + CountByStatus("In-Progress")
+    critical_count ← CountByPriority("CRITICAL") + CountByPriority("HIGH")
+
+    DISPLAY "===== SierraWaste Daily Summary ====="
+    DISPLAY "Total reports today     : " + total
+    DISPLAY "Completed               : " + completed
+    DISPLAY "Still open              : " + pending
+    DISPLAY "High/Critical priority  : " + critical_count
+    DISPLAY "====================================="
+
+END MODULE
+
+
+================================================================================
+SAMPLE EXECUTION SCENARIO (Expected Output Demonstration)
+================================================================================
+
+User selects option 1.
+Inputs:
+  Location     = "Kroo Bay, near the main drainage channel"
+  Waste Type   = "BlockedDrain"
+  Severity     = 5
+  Description  = "Plastic bags and bottles completely blocking the drain. Water is already rising after light rain."
+  Contact      = "076-XXXXXXX"
+
+Validation → SUCCESS
+Priority calculation:
+  base = 5
+  +2 because BlockedDrain
+  +1 because "drain" in location
+  → base = 8 → CRITICAL
+
+Team assigned: Rapid Response Unit – Western Area
+Notification sent to team and citizen.
+Status progresses: Assigned → In-Progress → Completed
+
+Confirmation slip printed with educational tip.
+
+This scenario demonstrates:
+  • Input / Processing / Output
+  • Nested decision structures
+  • Validation repetition loop
+  • Status tracking repetition loop
+  • Modular design and function call
+  • Real community relevance (Kroo Bay flooding risk)
+
+================================================================================
+END OF PSEUDOCODE
+================================================================================
